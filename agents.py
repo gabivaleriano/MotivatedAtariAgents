@@ -175,7 +175,7 @@ class IncentiveWrapper(gym.Wrapper):
         else:
             self.kappa = 1  # well-fed, no salience amplificatiom            
 
-        eaten = info.get('eaten_pellet_positions', set())        
+        eaten = info.get('eaten_positions', set())
         C = compute_directional_pellet_salience(x, y, self.traversable_positions, eaten)
 
         info['C'] = C

@@ -26,7 +26,7 @@ def set_seed(seed):
     
     print(f"Random seed set to {seed}")
 
-def compute_directional_pellet_salience(pacman_x, pacman_y, traversable_positions, eaten_pellet_positions, n_steps=10, n_actions=5):
+def compute_directional_pellet_salience(pacman_x, pacman_y, traversable_positions, eaten_pellet_positions, n_steps=20, n_actions=5):
     """
     For each action direction, estimate how many uneaten pellets
     are in the next n_steps positions.

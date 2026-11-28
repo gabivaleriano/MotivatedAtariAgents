@@ -62,9 +62,14 @@ class MetricsWrapper(gym.Wrapper):
     
     def __init__(self, env, agent = 'Vanilla', raw_tracker=None):
         super().__init__(env)
+
+        ram = self.env.unwrapped.ale.getRAM()
         
         # Episode tracking
         self.episode_positions = {}
+        self.eaten_positions = set()
+        self.past_x = int(ram[10])
+        self.past_y = int(ram[16])
         self.episode_steps = 0
         self.pellets_eaten = 0
         
@@ -78,10 +83,7 @@ class MetricsWrapper(gym.Wrapper):
         self.past_121 = 0
         self.power_pellets_eaten = 0
         self.ghosts_eaten = 0
-
-        # Position tracker
-        self.positions = set()
-        
+       
         self.agent = agent        
         self.game_reward = 0
         self.drive_reward = 0 
@@ -90,16 +92,18 @@ class MetricsWrapper(gym.Wrapper):
         
     def reset(self, **kwargs):
         """Reset episode tracking"""
+        obs, info = self.env.reset(**kwargs)   
         ram = self.env.unwrapped.ale.getRAM()
         
-        obs, info = self.env.reset(**kwargs)        
         self.episode_positions = {}
         self.episode_steps = 0
         self.pellets_eaten = 0     
-        self.past_119 = int(ram[119])  
+        self.past_119 = 0 
         self.current_episode_level = 0
         self.level_started = False
 
+        self.past_x = int(ram[10])
+        self.past_y = int(ram[16])
         self.past_120 = int(ram[120])
         self.past_121 = int(ram[121])
         self.power_pellets_eaten = 0
@@ -115,16 +119,35 @@ class MetricsWrapper(gym.Wrapper):
         """Step environment and track metrics"""
         obs, reward, terminated, truncated, info = self.env.step(action)
         ram = self.env.unwrapped.ale.getRAM()
-        
+
+        ########################################################################
         # Store position (from RAM)
         x = int(ram[10])
         y = int(ram[16])
-        position = (x,y)
-
-        if position in self.episode_positions.keys():
-            self.episode_positions[position] += 1
+        # Check for tunnel wrap-around or death/respawn jump (distance > 30 px)
+        if abs(x - self.past_x) > 30 or abs(y - self.past_y) > 30:
+            interp_positions = [(x, y)]
         else:
-            self.episode_positions[position] = 1
+            interp_positions = []
+            # Step in +1 or -1 direction depending on movement
+            step_x = 1 if x >= self.past_x else -1
+            for ix in range(self.past_x, x + step_x, step_x):
+                interp_positions.append((ix, self.past_y))
+                
+            step_y = 1 if y >= self.past_y else -1
+            for iy in range(self.past_y, y + step_y, step_y):
+                interp_positions.append((x, iy))
+
+        # Deduplicate points within the same step so visit counts stay accurate
+        for pos in set(interp_positions):
+            self.episode_positions[pos] = self.episode_positions.get(pos, 0) + 1
+            self.eaten_positions.add(pos)
+        
+        # Update past coordinates for the next step
+        self.past_x = x
+        self.past_y = y
+
+        ############################################################################
 
         # Increase step
         self.episode_steps += 1
@@ -140,7 +163,8 @@ class MetricsWrapper(gym.Wrapper):
             self.level_started = False  # wait for next level's pellets
 
         if current_119 > self.past_119:
-            self.pellets_eaten += 1   
+            #self.pellets_eaten += 1   
+            self.pellets_eaten += (current_119 - self.past_119)
             
         self.past_119 = current_119
 
@@ -176,7 +200,7 @@ class MetricsWrapper(gym.Wrapper):
             self.like_reward += info.get('like_reward',0.0)  
 
         if self.agent == 'Incentive':
-            info['positions'] = self.episode_positions
+            info['eaten_positions'] = self.eaten_positions
         
         # Calculate metrics at episode end
         if terminated or truncated:            
