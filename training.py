@@ -51,12 +51,15 @@ def train_with_seed_incentive(seed=42,
     
     # Optimizer and buffer
     #opt = optim.Adam(net.parameters(), lr=6.25e-5, eps=0.01/32)
-    opt = optim.RMSprop(net.parameters(), lr=0.00025, alpha=0.95, eps=0.01, momentum=0.0)
-    cue_opt = optim.RMSprop(cue_net.parameters(), lr=0.00025, alpha=0.95, eps=0.01, momentum=0.0)
+    #opt = optim.RMSprop(net.parameters(), lr=0.00025, alpha=0.95, eps=0.01, momentum=0.0)
+    opt = optim.Adam(net.parameters(), lr=1e-4)
+    #cue_opt = optim.RMSprop(cue_net.parameters(), lr=0.00025, alpha=0.95, eps=0.01, momentum=0.0)
+    cue_opt = optim.Adam(net.parameters(), lr=1e-4)
     buf = ReplayBuffer()
     cue_buf = ReplayBuffer()
     #eps = lambda t: 0.1 + 0.9 * np.exp(-t / 500000) 
-    eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 1_000_000))
+    #eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 1_000_000))
+    eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 200_000))
     
     state, _ = env.reset(seed=seed)
     state = np.asarray(state)
@@ -237,9 +240,11 @@ def train_with_seed(seed=42,
     target.load_state_dict(net.state_dict())
     
     # Optimizer and buffer
-    opt = optim.RMSprop(net.parameters(), lr=0.00025, alpha=0.95, eps=0.01, momentum=0.0)
+    #opt = optim.RMSprop(net.parameters(), lr=0.00025, alpha=0.95, eps=0.01, momentum=0.0)
+    opt = optim.Adam(net.parameters(), lr=1e-4)
     buf = ReplayBuffer()
-    eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 1_000_000))
+    #eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 1_000_000))
+    eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 200_000))
     
     state,_ = env.reset(seed=seed)
     state = np.asarray(state)
