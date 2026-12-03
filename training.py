@@ -59,7 +59,7 @@ def train_with_seed_incentive(seed=42,
     cue_buf = ReplayBuffer()
     #eps = lambda t: 0.1 + 0.9 * np.exp(-t / 500000) 
     #eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 1_000_000))
-    eps = lambda t: max(0.05, 1.0 - 0.9 * (t / 200_000))
+    eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 200_000))
     
     state, _ = env.reset(seed=seed)
     state = np.asarray(state)
@@ -137,7 +137,7 @@ def train_with_seed_incentive(seed=42,
         # Episode ended
         if done:
             episode_count += 1
-            state, _ = env.reset(seed=seed)
+            state, _ = env.reset()
             state = np.asarray(state)
 
             if 'metrics' in info:
@@ -244,7 +244,7 @@ def train_with_seed(seed=42,
     opt = optim.Adam(net.parameters(), lr=1e-4)
     buf = ReplayBuffer()
     #eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 1_000_000))
-    eps = lambda t: max(0.05, 1.0 - 0.9 * (t / 200_000))
+    eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 200_000))
     
     state,_ = env.reset(seed=seed)
     state = np.asarray(state)
@@ -297,7 +297,7 @@ def train_with_seed(seed=42,
         # Episode ended
         if done:
             episode_count += 1
-            state, _ = env.reset(seed=seed)
+            state, _ = env.reset()
             state = np.asarray(state)
 
             if 'metrics' in info:
