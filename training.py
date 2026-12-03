@@ -59,7 +59,7 @@ def train_with_seed_incentive(seed=42,
     cue_buf = ReplayBuffer()
     #eps = lambda t: 0.1 + 0.9 * np.exp(-t / 500000) 
     #eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 1_000_000))
-    eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 200_000))
+    eps = lambda t: max(0.05, 1.0 - 0.9 * (t / 200_000))
     
     state, _ = env.reset(seed=seed)
     state = np.asarray(state)
@@ -172,7 +172,7 @@ def train_with_seed_incentive(seed=42,
 
             
         # Update target network
-        if t % 2500 == 0:
+        if t % 10000 == 0:
             target.load_state_dict(net.state_dict())
         ############################Training cue dqn #################################################################
 
@@ -199,7 +199,7 @@ def train_with_seed_incentive(seed=42,
             cue_opt.step()
             
         # Update target network
-        if t % 2500 == 0:
+        if t % 10000 == 0:
             cue_target.load_state_dict(cue_net.state_dict())
         ###########################################################################################################
   
@@ -244,7 +244,7 @@ def train_with_seed(seed=42,
     opt = optim.Adam(net.parameters(), lr=1e-4)
     buf = ReplayBuffer()
     #eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 1_000_000))
-    eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 200_000))
+    eps = lambda t: max(0.05, 1.0 - 0.9 * (t / 200_000))
     
     state,_ = env.reset(seed=seed)
     state = np.asarray(state)
@@ -332,7 +332,7 @@ def train_with_seed(seed=42,
             opt.step()
         
         # Update target network
-        if t % 2500 == 0:
+        if t % 10000 == 0:
             target.load_state_dict(net.state_dict())
         
         # Update progress bar
