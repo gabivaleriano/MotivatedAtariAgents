@@ -172,7 +172,7 @@ def train_with_seed_incentive(seed=42,
 
             
         # Update target network
-        if t % 10000 == 0:
+        if t % 2500 == 0:
             target.load_state_dict(net.state_dict())
         ############################Training cue dqn #################################################################
 
@@ -199,7 +199,7 @@ def train_with_seed_incentive(seed=42,
             cue_opt.step()
             
         # Update target network
-        if t % 10000 == 0:
+        if t % 2500 == 0:
             cue_target.load_state_dict(cue_net.state_dict())
         ###########################################################################################################
   
@@ -332,7 +332,7 @@ def train_with_seed(seed=42,
             opt.step()
         
         # Update target network
-        if t % 10000 == 0:
+        if t % 2500 == 0:
             target.load_state_dict(net.state_dict())
         
         # Update progress bar
