@@ -29,9 +29,8 @@ class HullWrapper(gym.Wrapper):
 
         energy_delta = -0.1
 
-        # 1. detect eating first (takes priority)
-        if current_119 != self.past_119:
-            energy_delta += 1
+        pellet_delta = max(0, current_119 - self.past_119)   # compute before updating past_119
+        energy_delta += pellet_delta
            
         # 2. update drive
         self.D = np.clip(self.D + energy_delta, self.D_min, self.D_max)        
@@ -48,13 +47,14 @@ class HullWrapper(gym.Wrapper):
         
         return obs, reward, terminated, truncated, info
 
-    def reset(self, **kwargs):
-                
+    def reset(self, **kwargs):    
+        
+        obs, info = self.env.reset(**kwargs)    
+        ram = self.env.unwrapped.ale.getRAM()
+
         # Reset episode-level trackers
         self.D = self.D_star
-        self.past_119 = 0
-        
-        obs, info = self.env.reset(**kwargs)        
+        self.past_119 = int(ram[119])
         return obs, info    
 
 
