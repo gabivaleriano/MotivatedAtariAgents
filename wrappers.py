@@ -40,13 +40,14 @@ class LifeLossWrapper(gym.Wrapper):
 
     def step(self, action):
         obs, reward, terminated, truncated, info = self.env.step(action)
+        info['raw_reward'] = reward
         ram = self.env.unwrapped.ale.getRAM()
         current_lives = ram[123]
         
         if current_lives < self._lives:
             reward -= self.loss
 
-        if terminated or truncated:
+        elif terminated or truncated:
             reward -= self.loss
         
         self._lives = current_lives
@@ -79,8 +80,8 @@ class MetricsWrapper(gym.Wrapper):
         self.total_levels_completed = 0
 
         # Score tracking
-        self.past_120 = 0
-        self.past_121 = 0
+        #self.past_120 = 0
+        #self.past_121 = 0
         self.power_pellets_eaten = 0
         self.ghosts_eaten = 0
        
@@ -97,6 +98,7 @@ class MetricsWrapper(gym.Wrapper):
         
         self.episode_positions = {}
         self.episode_steps = 0
+        self.eaten_positions = set()
         self.pellets_eaten = 0     
         self.past_119 = 0 
         self.current_episode_level = 0
@@ -104,8 +106,8 @@ class MetricsWrapper(gym.Wrapper):
 
         self.past_x = int(ram[10])
         self.past_y = int(ram[16])
-        self.past_120 = int(ram[120])
-        self.past_121 = int(ram[121])
+        #self.past_120 = int(ram[120])
+        #self.past_121 = int(ram[121])
         self.power_pellets_eaten = 0
         self.ghosts_eaten = 0
         self.game_reward = 0 
@@ -162,18 +164,22 @@ class MetricsWrapper(gym.Wrapper):
             self.total_levels_completed += 1  # just keep counting
             self.level_started = False  # wait for next level's pellets
 
-        if current_119 > self.past_119:
-            #self.pellets_eaten += 1   
-            self.pellets_eaten += (current_119 - self.past_119)
+        pellet_delta = max(0, current_119 - self.past_119)   # compute before updating past_119
+        self.pellets_eaten += pellet_delta
             
         self.past_119 = current_119
 
-        current_120 = int(ram[120])
-        current_121 = int(ram[121])
+        #current_120 = int(ram[120])
+        #current_121 = int(ram[121])
         
-        score_now  = (current_121 * 160 + current_120) // 16 * 10
-        score_prev = (self.past_121 * 160 + self.past_120) // 16 * 10
-        delta = score_now - score_prev
+        #score_now  = (current_121 * 160 + current_120) // 16 * 10
+        #score_prev = (self.past_121 * 160 + self.past_120) // 16 * 10
+        #delta = score_now - score_prev
+
+        # A 200-point delta could be a ghost or a strawberry
+        # Metrics are approximations
+
+        delta = info['raw_reward'] - 10 * pellet_delta
         
         if delta == 50:     
             self.power_pellets_eaten += 1
@@ -181,16 +187,15 @@ class MetricsWrapper(gym.Wrapper):
         elif delta in [200, 400, 800, 1600]:
             self.ghosts_eaten += 1
             
-        self.past_120 = current_120
-        self.past_121 = current_121
+        #self.past_120 = current_120
+        #self.past_121 = current_121
 
-        info['R*'] = self.pellets_eaten
+        info['R*'] = pellet_delta
 
         # if agent == vanila info does not contain drive_reward
         if self.agent == "Vanilla":
             self.extrinsic_reward += reward # extrinsic = game reward + penalty
-            if reward > 0:
-                self.game_reward += reward
+            self.game_reward += info['raw_reward']
                 
         # else, it has passed through combine rewards        
         else:
@@ -214,8 +219,10 @@ class MetricsWrapper(gym.Wrapper):
         """Calculate all metrics for the episode"""
        
         # 4. Backtracking Rate        
-        num_positions = len(self.episode_positions)        
-        backtrack_rate = 1 - (num_positions / self.episode_steps) if self.episode_steps > 0 else 0
+        unique = len(self.episode_positions)
+        total_visits = sum(self.episode_positions.values())
+        backtrack_rate = 1 - unique / total_visits if total_visits > 0 else 0
+        
                
         return {
             'lifetime': self.episode_steps,
@@ -249,7 +256,7 @@ class CombineRewardWrapper(gym.Wrapper):
                 
         total = reward + intrinsic_reward
 
-        info["game_reward"] = reward if reward > 0 else 0        
+        info["game_reward"] = info['raw_reward']
         info["extrinsic_reward"] = reward
         info["combined_reward"] = total
         
