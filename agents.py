@@ -29,8 +29,9 @@ class HullWrapper(gym.Wrapper):
 
         energy_delta = -0.1
 
-        pellet_delta = max(0, current_119 - self.past_119)   # compute before updating past_119
-        energy_delta += pellet_delta
+        # 1. detect eating first (takes priority)
+        if current_119 != self.past_119:
+            energy_delta += 1
            
         # 2. update drive
         self.D = np.clip(self.D + energy_delta, self.D_min, self.D_max)        
@@ -47,14 +48,13 @@ class HullWrapper(gym.Wrapper):
         
         return obs, reward, terminated, truncated, info
 
-    def reset(self, **kwargs):    
-        
-        obs, info = self.env.reset(**kwargs)    
-        ram = self.env.unwrapped.ale.getRAM()
-
+    def reset(self, **kwargs):
+                
         # Reset episode-level trackers
         self.D = self.D_star
-        self.past_119 = int(ram[119])
+        self.past_119 = 0
+        
+        obs, info = self.env.reset(**kwargs)        
         return obs, info    
 
 
@@ -78,8 +78,9 @@ class WantLikeWrapper(gym.Wrapper):
 
         energy_delta = -0.1
 
-        pellet_delta = max(0, current_119 - self.past_119)   # compute before updating past_119
-        energy_delta += pellet_delta
+        # 1. detect eating first (takes priority)
+        if current_119 != self.past_119:
+            energy_delta += 1 
 
         self.past_119 = current_119
 
@@ -90,7 +91,7 @@ class WantLikeWrapper(gym.Wrapper):
         # without desliking for being above homeostase  
 
         # if it is under homeosthasis (old drive < 30) compute in both directions, like for increasing, dislike decreasing
-        if old_drive < self.D_star: # if it was under homeostasis
+        if old_drive <= self.D_star: # if it was under homeostasis
             Ril = (self.D - old_drive)/self.D_star # positive if D increased and negative otherwise
 
         # still like eating, but reducing... does not deslike 
@@ -112,15 +113,13 @@ class WantLikeWrapper(gym.Wrapper):
         return obs, reward, terminated, truncated, info
 
     def reset(self, **kwargs):
-
-        obs, info = self.env.reset(**kwargs)    
-        ram = self.env.unwrapped.ale.getRAM()
        
         # Reset episode-level trackers
         self.D = self.D_star         # start at homeostasis
-        self.past_119 = int(ram[119])
-        #self.past_lives = 0
-        
+        self.past_119 = 0
+        self.past_lives = 0
+       
+        obs, info = self.env.reset(**kwargs)      
         return obs, info  
 
 

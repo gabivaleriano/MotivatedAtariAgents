@@ -51,16 +51,12 @@ def train_with_seed_incentive(seed=42,
     
     # Optimizer and buffer
     #opt = optim.Adam(net.parameters(), lr=6.25e-5, eps=0.01/32)
-    #opt = optim.RMSprop(net.parameters(), lr=0.00025, alpha=0.95, eps=0.01, momentum=0.0)
-    opt = optim.Adam(net.parameters(), lr=1e-4)
-    #cue_opt = optim.RMSprop(cue_net.parameters(), lr=0.00025, alpha=0.95, eps=0.01, momentum=0.0)
-    cue_opt = optim.Adam(cue_net.parameters(), lr=1e-4)
+    opt = optim.RMSprop(net.parameters(), lr=0.00025, alpha=0.95, eps=0.01, momentum=0.0)
+    cue_opt = optim.RMSprop(cue_net.parameters(), lr=0.00025, alpha=0.95, eps=0.01, momentum=0.0)
     buf = ReplayBuffer()
     cue_buf = ReplayBuffer()
     #eps = lambda t: 0.1 + 0.9 * np.exp(-t / 500000) 
     eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 1_000_000))
-    #eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 200_000))
-    #eps = lambda t: max(0.01, 1.0 - 0.99 * (t / 1_000_000))
     
     state, _ = env.reset(seed=seed)
     state = np.asarray(state)
@@ -100,7 +96,7 @@ def train_with_seed_incentive(seed=42,
                 
 
             kappa = info.get('kappa', None)
-            alpha = alpha # when alpha = 0 -> no modulation
+            alpha = alpha
 
             # kappa_ = 1, set off kappa modulation
             if kappa_ == 1 and t > 50000:
@@ -108,6 +104,7 @@ def train_with_seed_incentive(seed=42,
 
             # dqn_modulation = 2, equal modulation except by action 0 
             elif kappa is not None and dqn_modulation == 2 and t > 50000 :
+                    print('equal c values')
                     q_values = q_values * (1 + alpha * kappa * np.array([0, 0.25, 0.25, 0.25, 0.25]))      
 
             # standard case 
@@ -129,15 +126,15 @@ def train_with_seed_incentive(seed=42,
             r = cue_reward
         
         # Store experience
-        buf.push(state, a, r, ns, term)
-        cue_buf.push(state, a, cue_reward, ns, term)
+        buf.push(state, a, r, ns, done)
+        cue_buf.push(state, a, cue_reward, ns, done)
         state = ns
         bar.update(1)
         
         # Episode ended
         if done:
             episode_count += 1
-            state, info = env.reset()
+            state, _ = env.reset(seed=seed)
             state = np.asarray(state)
 
             if 'metrics' in info:
@@ -232,7 +229,7 @@ def train_with_seed(seed=42,
     print(f"Using device: {device}")
     
     # Create environment
-    env = make_env_with_metrics(seed, loss=loss, agent=agent, like=like)
+    env = make_env_with_metrics(seed, loss=loss, agent=agent)
     
     # Create networ
     net = DQN(env.action_space.n).to(device)
@@ -240,11 +237,9 @@ def train_with_seed(seed=42,
     target.load_state_dict(net.state_dict())
     
     # Optimizer and buffer
-    #opt = optim.RMSprop(net.parameters(), lr=0.00025, alpha=0.95, eps=0.01, momentum=0.0)
-    opt = optim.Adam(net.parameters(), lr=1e-4)
+    opt = optim.RMSprop(net.parameters(), lr=0.00025, alpha=0.95, eps=0.01, momentum=0.0)
     buf = ReplayBuffer()
     eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 1_000_000))
-    #eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 200_000))
     
     state,_ = env.reset(seed=seed)
     state = np.asarray(state)
@@ -285,18 +280,19 @@ def train_with_seed(seed=42,
             
         # Environment step
         ns, r, term, trunc, info = env.step(a)
+        ram = env.unwrapped.ale.getRAM()
         ns = np.asarray(ns)
         done = term or trunc
         
         # Store experience
-        buf.push(state, a, r, ns, term)
+        buf.push(state, a, r, ns, done)
         state = ns
         bar.update(1)
         
         # Episode ended
         if done:
             episode_count += 1
-            state, info = env.reset()
+            state, _ = env.reset(seed=seed)
             state = np.asarray(state)
 
             if 'metrics' in info:
@@ -374,7 +370,7 @@ def complete_training(num_seeds=5,
         }
         
         # Train with multiple seeds
-        seeds = [123, 456, 789][:num_seeds]
+        seeds = [1, 42, 123, 456, 789][:num_seeds]
 
         if agent == 'Vanilla' or agent == 'Hull' or agent == 'WantLike' or (agent == 'Incentive' and dqn_modulation == 0): 
             for seed in seeds: 
@@ -383,9 +379,6 @@ def complete_training(num_seeds=5,
                     steps=steps,
                     loss=loss,
                     dqn_modulation = dqn_modulation,
-                    loss=100,
-                    like=like,
-                    alpha=0.05,
                     agent=agent )
                      
                 agent_results['training'].append({
@@ -398,10 +391,7 @@ def complete_training(num_seeds=5,
                     num_episodes=eval_episodes,
                     base_seed=seed * 1000,
                     loss=loss,
-                    like=like,
                     dqn_modulation = dqn_modulation,
-                    loss=100,
-                    alpha=0.05,
                     agent = agent
                 )
                 
@@ -467,7 +457,6 @@ def evaluate_agent(net,
                    dqn_modulation=1,
                    loss=100,
                    alpha=0.05,
-                   like = 1,
                    agent = 'Vanilla'):
 
     if agent == 'Incentive' and dqn_modulation == 1:
@@ -480,7 +469,7 @@ def evaluate_agent(net,
     print(f"Evaluating {agent} agent for {num_episodes} episodes")
     print(f"{'='*60}\n")
     
-    env = make_env_with_metrics(base_seed, loss=loss, agent=agent,like=like)
+    env = make_env_with_metrics(base_seed, loss=loss, agent=agent)
     net.eval()
     
     eval_metrics = []
