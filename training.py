@@ -50,16 +50,11 @@ def train_with_seed_incentive(seed=42,
     cue_target.load_state_dict(cue_net.state_dict())
     
     # Optimizer and buffer
-    opt = optim.RMSprop(net.parameters(), lr=0.00025, alpha=0.95, eps=0.01, momentum=0.0)
-    #opt = optim.Adam(net.parameters(), lr=1e-4)
-    cue_opt = optim.RMSprop(cue_net.parameters(), lr=0.00025, alpha=0.95, eps=0.01, momentum=0.0)
-    #cue_opt = optim.Adam(cue_net.parameters(), lr=1e-4)
+    opt = optim.Adam(net.parameters(), lr=1e-4)
+    cue_opt = optim.Adam(cue_net.parameters(), lr=1e-4)
     buf = ReplayBuffer()
     cue_buf = ReplayBuffer()
-    #eps = lambda t: 0.1 + 0.9 * np.exp(-t / 500000) 
     eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 1_000_000))
-    #eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 200_000))
-    #eps = lambda t: max(0.01, 1.0 - 0.99 * (t / 1_000_000))
     
     state, _ = env.reset(seed=seed)
     state = np.asarray(state)
@@ -239,11 +234,9 @@ def train_with_seed(seed=42,
     target.load_state_dict(net.state_dict())
     
     # Optimizer and buffer
-    #opt = optim.RMSprop(net.parameters(), lr=0.00025, alpha=0.95, eps=0.01, momentum=0.0)
     opt = optim.Adam(net.parameters(), lr=1e-4)
     buf = ReplayBuffer()
     eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 1_000_000))
-    #eps = lambda t: max(0.1, 1.0 - 0.9 * (t / 200_000))
     
     state,_ = env.reset(seed=seed)
     state = np.asarray(state)
@@ -462,7 +455,7 @@ def complete_training(num_seeds=5,
 def evaluate_agent(net, 
                    num_episodes=100, 
                    base_seed=42, 
-                   deterministic=True,
+                   deterministic=False,
                    dqn_modulation=1,
                    loss=100,
                    alpha=0.05,
@@ -545,7 +538,7 @@ def evaluate_agent(net,
 def evaluate_agent_incentive(net, cue_net,
                    num_episodes=100, 
                    base_seed=42, 
-                   deterministic=True,
+                   deterministic=False,
                    alpha = 0.05,
                    loss = 100,
                    kappa_ = 0,
