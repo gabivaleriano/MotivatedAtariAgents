@@ -375,9 +375,8 @@ def complete_training(num_seeds=5,
                     steps=steps,
                     loss=loss,
                     dqn_modulation = dqn_modulation,
-                    loss=100,
                     like=like,
-                    alpha=0.05,
+                    alpha=alpha,
                     agent=agent )
                      
                 agent_results['training'].append({
@@ -392,8 +391,7 @@ def complete_training(num_seeds=5,
                     loss=loss,
                     like=like,
                     dqn_modulation = dqn_modulation,
-                    loss=100,
-                    alpha=0.05,
+                    alpha=alpha,
                     agent = agent
                 )
                 
