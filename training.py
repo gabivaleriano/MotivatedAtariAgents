@@ -214,6 +214,7 @@ def train_with_seed(seed=42,
                     steps=1_000_000,
                     dqn_modulation=1,
                     loss=100,
+                    like=1,
                     alpha=0.05,
                     agent = 'Vanilla'):
     
