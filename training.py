@@ -131,8 +131,6 @@ def train_with_seed_incentive(seed=42,
         # Episode ended
         if done:
             episode_count += 1
-            state, info = env.reset()
-            state = np.asarray(state)
 
             if 'metrics' in info:
                 metrics = info['metrics']
@@ -140,6 +138,9 @@ def train_with_seed_incentive(seed=42,
                 metrics['total reward'] = info["episode"].get("r", 0)                   
                 
                 all_metrics.append(metrics)
+
+            state, info = env.reset()
+            state = np.asarray(state)
         
         ########### Training step main dqn ############################################
         if len(buf) >= 10000 and t % 4 == 0:
@@ -289,8 +290,6 @@ def train_with_seed(seed=42,
         # Episode ended
         if done:
             episode_count += 1
-            state, info = env.reset()
-            state = np.asarray(state)
 
             if 'metrics' in info:
                 metrics = info['metrics']
@@ -298,6 +297,9 @@ def train_with_seed(seed=42,
                 metrics['total reward'] = info["episode"].get("r", 0)
 
                 all_metrics.append(metrics)
+
+            state, info = env.reset()
+            state = np.asarray(state)
                 
         # Training step
         if len(buf) >= 10000 and t % 4 == 0:
@@ -367,7 +369,7 @@ def complete_training(num_seeds=5,
         }
         
         # Train with multiple seeds
-        seeds = [123, 456, 789][:num_seeds]
+        seeds = [1, 42, 123, 456, 789][:num_seeds]
 
         if agent == 'Vanilla' or agent == 'Hull' or agent == 'WantLike' or (agent == 'Incentive' and dqn_modulation == 0): 
             for seed in seeds: 
