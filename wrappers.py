@@ -60,170 +60,136 @@ class LifeLossWrapper(gym.Wrapper):
 
 class MetricsWrapper(gym.Wrapper):
     """Wrapper that tracks RAM state and calculates metrics"""
-    
-    def __init__(self, env, agent = 'Vanilla', raw_tracker=None):
-        super().__init__(env)
 
+    def __init__(self, env, agent='Vanilla', raw_tracker=None):
+        super().__init__(env)
+        self.agent = agent
+        self._reset_trackers()
+
+    def _reset_trackers(self):
+        """Initialize all episode counters from the current RAM state"""
         ram = self.env.unwrapped.ale.getRAM()
-        
-        # Episode tracking
-        self.episode_positions = {}
+
+        # Position tracking
         self.past_x = int(ram[10])
         self.past_y = int(ram[16])
+        self.episode_positions = {(self.past_x, self.past_y): 1}  # initial position
         self.episode_steps = 0
+
+        # Pellets and levels
         self.pellets_eaten = 0
-        
-        # Level tracking
+        self.past_119 = 0
         self.level_started = False
-        self.past_119 = 0    
         self.total_levels_completed = 0
 
-        # Score tracking
-        self.past_120 = int(ram[120])
-        self.past_121 = int(ram[120])
-        self.power_pellets_eaten = 0
-        self.ghosts_eaten = 0
-       
-        self.agent = agent        
-        self.game_reward = 0
-        self.drive_reward = 0 
-        self.extrinsic_reward = 0
-        self.like_reward = 0
-        
-    def reset(self, **kwargs):
-        """Reset episode tracking"""
-        obs, info = self.env.reset(**kwargs)   
-        ram = self.env.unwrapped.ale.getRAM()
-        
-        self.episode_positions = {}
-        self.episode_steps = 0
-        self.pellets_eaten = 0     
-        self.past_119 = 0 
-        self.current_episode_level = 0
-        self.level_started = False
-
-        self.past_x = int(ram[10])
-        self.past_y = int(ram[16])
+        # Score
         self.past_120 = int(ram[120])
         self.past_121 = int(ram[121])
         self.power_pellets_eaten = 0
         self.ghosts_eaten = 0
-        self.game_reward = 0 
-        self.drive_reward = 0 
-        self.like_reward = 0
+
+        # Rewards
+        self.game_reward = 0
+        self.drive_reward = 0
         self.extrinsic_reward = 0
-        self.total_levels_completed = 0
-               
+        self.like_reward = 0
+
+    def reset(self, **kwargs):
+        """Reset episode tracking"""
+        obs, info = self.env.reset(**kwargs)
+        self._reset_trackers()
         return obs, info
-    
+
     def step(self, action):
         """Step environment and track metrics"""
         obs, reward, terminated, truncated, info = self.env.step(action)
         ram = self.env.unwrapped.ale.getRAM()
 
-        ########################################################################
-        # Store position (from RAM)
+        # ---------------- Position (from RAM) ----------------
         x = int(ram[10])
         y = int(ram[16])
-        # Check for tunnel wrap-around or death/respawn jump (distance > 30 px)
-        if abs(x - self.past_x) > 30 or abs(y - self.past_y) > 30:
-            interp_positions = [(x, y)]
-        else:
-            interp_positions = []
-            # Step in +1 or -1 direction depending on movement
-            step_x = 1 if x >= self.past_x else -1
-            for ix in range(self.past_x, x + step_x, step_x):
-                interp_positions.append((ix, self.past_y))
-                
-            step_y = 1 if y >= self.past_y else -1
-            for iy in range(self.past_y, y + step_y, step_y):
-                interp_positions.append((x, iy))
 
-        # Deduplicate points within the same step so visit counts stay accurate
-        for pos in set(interp_positions):
+        # Tunnel wrap-around or death/respawn jump: no interpolation
+        if abs(x - self.past_x) > 30 or abs(y - self.past_y) > 30:
+            path = {(x, y)}
+        else:
+            step_x = 1 if x >= self.past_x else -1
+            path = {(ix, self.past_y)
+                    for ix in range(self.past_x, x + step_x, step_x)}
+            step_y = 1 if y >= self.past_y else -1
+            path |= {(x, iy)
+                     for iy in range(self.past_y, y + step_y, step_y)}
+
+        # The starting point was already counted in the previous step
+        path.discard((self.past_x, self.past_y))
+
+        for pos in path:
             self.episode_positions[pos] = self.episode_positions.get(pos, 0) + 1
-                    
-        # Update past coordinates for the next step
+
         self.past_x = x
         self.past_y = y
 
-        ############################################################################
-
-        # Increase step
         self.episode_steps += 1
 
-        # Identify current 119 - pellets counter
+        # ---------------- Pellets and levels ----------------
         current_119 = int(ram[119])
         if current_119 > 0:
-            self.level_started = True           
+            self.level_started = True
 
-        # level transition: byte resets to 0 AFTER pellets were seen
+        # Level transition: byte resets to 0 AFTER pellets were seen
         if current_119 == 0 and self.level_started:
-            self.total_levels_completed += 1  # just keep counting
-            self.level_started = False  # wait for next level's pellets
+            self.total_levels_completed += 1
+            self.level_started = False
 
-        pellet_delta = max(0, current_119 - self.past_119)   # compute before updating past_119
+        pellet_delta = max(0, current_119 - self.past_119)
         self.pellets_eaten += pellet_delta
-            
         self.past_119 = current_119
 
+        # ---------------- Score (approximate metrics) ----------------
         current_120 = int(ram[120])
         current_121 = int(ram[121])
-        
-        score_now  = (current_121 * 160 + current_120) // 16 * 10
+
+        score_now = (current_121 * 160 + current_120) // 16 * 10
         score_prev = (self.past_121 * 160 + self.past_120) // 16 * 10
         delta = score_now - score_prev
 
-        # A 200-point delta could be a ghost or a strawberry
-        # Metrics are approximations
-
-        # one power pellet or one power pellet and one pellet 
-        if pellet_delta >= 1 and 50 <= delta <= 70:     
+        # One power pellet (possibly with a regular pellet)
+        if pellet_delta >= 1 and 50 <= delta <= 70:
             self.power_pellets_eaten += 1
-
-        # ghosts (maybe fruits)
-        elif delta >= 200:
-             self.ghosts_eaten += 1
-
-        # ghost + power pellet
+        # Ghost + power pellet (must be tested before delta >= 200)
         elif delta == 250:
-             self.ghosts_eaten +=1
-             self.power_pellets_eaten += 1        
-            
+            self.ghosts_eaten += 1
+            self.power_pellets_eaten += 1
+        # Ghost (or fruit)
+        elif delta >= 200:
+            self.ghosts_eaten += 1
+
         self.past_120 = current_120
         self.past_121 = current_121
 
         info['R*'] = pellet_delta
 
-        # if agent == vanila info does not contain drive_reward
+        # ---------------- Rewards ----------------
         if self.agent == "Vanilla":
-            self.extrinsic_reward += reward # extrinsic = game reward + penalty
-            self.game_reward += (info['raw_reward']/10)
-                
-        # else, it has passed through combine rewards        
+            self.extrinsic_reward += reward  # game reward + penalty
+            self.game_reward += info['raw_reward'] / 10
         else:
             self.game_reward += info['game_reward']
-            self.drive_reward += info.get('drive_reward',0.0)
+            self.drive_reward += info.get('drive_reward', 0.0)
             self.extrinsic_reward += info['extrinsic_reward']
-            self.like_reward += info.get('like_reward',0.0)  
-        
-        # Calculate metrics at episode end
-        if terminated or truncated:            
-            metrics = self.calculate_metrics()  
-            info['metrics'] = metrics
-        
-        return obs, reward, terminated, truncated, info       
+            self.like_reward += info.get('like_reward', 0.0)
 
+        if terminated or truncated:
+            info['metrics'] = self.calculate_metrics()
+
+        return obs, reward, terminated, truncated, info
 
     def calculate_metrics(self):
         """Calculate all metrics for the episode"""
-       
-        # 4. Backtracking Rate        
         unique = len(self.episode_positions)
         total_visits = sum(self.episode_positions.values())
         backtrack_rate = 1 - unique / total_visits if total_visits > 0 else 0
-        
-               
+
         return {
             'lifetime': self.episode_steps,
             'backtracking_rate': backtrack_rate,
@@ -236,7 +202,7 @@ class MetricsWrapper(gym.Wrapper):
             'like_reward': self.like_reward,
             'extrinsic_reward': self.extrinsic_reward,
             'dic_positions': self.episode_positions
-        }     
+        }
 
 
 # In[ ]:
