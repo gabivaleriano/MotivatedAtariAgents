@@ -18,7 +18,7 @@ gym.register_envs(ale_py)
 def make_env_with_metrics(seed, agent = 'Vanilla', loss = 100, like = 1):
 
     env = gym.make("ALE/MsPacman-v5", obs_type="rgb", frameskip=1)  # Create the Ms. Pac-Man game environment     
-    env = MaxAndSkipEnv(env, skip=16)    # Repeat each action for 4 frames and take the pixel-wise max between the last 2 frames of the skip
+    env = MaxAndSkipEnv(env, skip=4)    # Repeat each action for 4 frames and take the pixel-wise max between the last 2 frames of the skip
     
     env = LifeLossWrapper(env, loss = loss)
     env = apply_reward_shaping(env)       
